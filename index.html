@@ -1,0 +1,2044 @@
+import { useState, useEffect } from 'react';
+
+export default function App() {
+  const [isTouch, setIsTouch] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [showFloating, setShowFloating] = useState(false);
+  const [lmEmail, setLmEmail] = useState('');
+  const [lmSubmitting, setLmSubmitting] = useState(false);
+  const [lmSuccess, setLmSuccess] = useState(false);
+
+  useEffect(() => {
+    // Detect coarse pointers
+    setIsTouch(window.matchMedia('(pointer: coarse)').matches);
+  }, []);
+
+  // Cursor Glow Lerp Effect (Desktop only)
+  useEffect(() => {
+    if (isTouch) return;
+    const cg = document.getElementById('cursor-glow');
+    if (!cg) return;
+    
+    let mx = 0, my = 0, cx = 0, cy = 0;
+    const handleMouseMove = (e: MouseEvent) => {
+      mx = e.clientX;
+      my = e.clientY;
+    };
+    
+    document.addEventListener('mousemove', handleMouseMove, { passive: true });
+    
+    let rAFId: number;
+    const lerp = () => {
+      cx += (mx - cx) * 0.12;
+      cy += (my - cy) * 0.12;
+      cg.style.left = cx + 'px';
+      cg.style.top = cy + 'px';
+      rAFId = requestAnimationFrame(lerp);
+    };
+    lerp();
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      cancelAnimationFrame(rAFId);
+    };
+  }, [isTouch]);
+
+  // Scroll Progress Bar Update
+  useEffect(() => {
+    const pb = document.getElementById('progress-bar');
+    if (!pb) return;
+
+    const handleScroll = () => {
+      const s = document.documentElement.scrollTop;
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      if (h > 0) {
+        pb.style.width = (s / h * 100) + '%';
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // Nav Scrolled State + Floating CTA Visibility Trigger
+  useEffect(() => {
+    const handleScroll = () => {
+      const sy = window.scrollY;
+      setScrolled(sy > 60);
+
+      const heroEl = document.getElementById('hero');
+      const threshold = heroEl ? heroEl.offsetHeight * 0.65 : 500;
+      setShowFloating(sy > threshold);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll(); // Init status
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // Intersection Observer for Component Reveals
+  useEffect(() => {
+    const rootMargin = isTouch ? '0px 0px -40px 0px' : '0px 0px -60px 0px';
+    const revEls = document.querySelectorAll('.reveal, .reveal-left, .reveal-right');
+    
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add('go');
+          io.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin });
+
+    revEls.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [isTouch]);
+
+  // Countup numeric animations on scroll
+  useEffect(() => {
+    const countEls = document.querySelectorAll('[data-count]');
+
+    const animCount = (el: HTMLElement, target: number, suffix: string, dur: number) => {
+      const start = performance.now();
+      const tick = (now: number) => {
+        const p = Math.min((now - start) / dur, 1);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(eased * target) + (p >= 1 ? suffix : '');
+        if (p < 1) {
+          requestAnimationFrame(tick);
+        }
+      };
+      requestAnimationFrame(tick);
+    };
+
+    const countIO = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        const targetEl = e.target as HTMLElement;
+        if (e.isIntersecting && !targetEl.dataset.counted) {
+          targetEl.dataset.counted = '1';
+          const maxVal = Number(targetEl.getAttribute('data-count') || '0');
+          const suff = targetEl.getAttribute('data-suffix') || '';
+          animCount(targetEl, maxVal, suff, 1400);
+        }
+      });
+    }, { threshold: 0.5 });
+
+    countEls.forEach((el) => countIO.observe(el));
+    return () => countIO.disconnect();
+  }, []);
+
+  // Feature cards staggered transitions
+  useEffect(() => {
+    const feats = document.querySelectorAll('.feat');
+    feats.forEach((el, i) => {
+      const htmlEl = el as HTMLElement;
+      htmlEl.style.opacity = '0';
+      if (!isTouch) {
+        htmlEl.style.transform = 'translateX(24px)';
+        htmlEl.style.transition = `opacity 0.55s var(--ease) ${i * 0.09}s, transform 0.55s var(--ease) ${i * 0.09}s`;
+      } else {
+        htmlEl.style.transition = `opacity 0.4s ease ${i * 0.07}s`;
+      }
+
+      const fio = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            htmlEl.style.opacity = '1';
+            if (!isTouch) htmlEl.style.transform = 'translateX(0)';
+            fio.unobserve(htmlEl);
+          }
+        });
+      }, { threshold: 0.15 });
+      fio.observe(htmlEl);
+    });
+  }, [isTouch]);
+
+  // Value Deliverables row transitions
+  useEffect(() => {
+    const valRows = document.querySelectorAll('.val-row');
+    valRows.forEach((el, i) => {
+      const htmlEl = el as HTMLElement;
+      htmlEl.style.opacity = '0';
+      htmlEl.style.transform = 'translateY(14px)';
+      htmlEl.style.transition = `opacity 0.5s ease ${i * 0.1}s, transform 0.5s ease ${i * 0.1}s`;
+
+      const vio = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            htmlEl.style.opacity = '1';
+            htmlEl.style.transform = 'translateY(0)';
+            vio.unobserve(htmlEl);
+          }
+        });
+      }, { threshold: 0.1 });
+      vio.observe(htmlEl);
+    });
+  }, []);
+
+  // Smooth anchorage scrolling triggers
+  useEffect(() => {
+    const handleAnchorClick = (e: MouseEvent) => {
+      const target = e.currentTarget as HTMLAnchorElement;
+      const id = target.getAttribute('href');
+      if (!id || id === '#') return;
+      e.preventDefault();
+      const t = document.querySelector(id);
+      if (t) {
+        t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+
+    const anchors = document.querySelectorAll('a[href^="#"]');
+    anchors.forEach((a) => a.addEventListener('click', handleAnchorClick as any));
+    return () => anchors.forEach((a) => a.removeEventListener('click', handleAnchorClick as any));
+  }, []);
+
+  // Lead magnet form submission (Netlify Forms)
+  const handleLmSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setLmSubmitting(true);
+    const form = e.currentTarget;
+    try {
+      await fetch('/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(new FormData(form) as any).toString(),
+      });
+    } catch {
+      // Netlify Forms may succeed even if fetch throws in some environments
+    } finally {
+      setLmSuccess(true);
+      setLmSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <style>{`
+        :root {
+          --teal: #22D3EE;
+          --teal-dim: rgba(34,211,238,0.12);
+          --teal-glow: rgba(34,211,238,0.07);
+          --amber: #F59E0B;
+          --amber-dim: rgba(245,158,11,0.12);
+          --amber-glow: rgba(245,158,11,0.08);
+          --red: #EF4444;
+          --white: #FFFFFF;
+          --muted: #9CA3AF;
+          --dark: #4B5563;
+          --bg: #070707;
+          --surface: rgba(255,255,255,0.04);
+          --surface-hover: rgba(255,255,255,0.07);
+          --border: rgba(255,255,255,0.08);
+          --border-teal: rgba(34,211,238,0.22);
+          --border-amber: rgba(245,158,11,0.22);
+          --radius: 10px;
+          --ease: cubic-bezier(0.16, 1, 0.3, 1);
+          --ease-out: cubic-bezier(0, 0, 0.2, 1);
+        }
+        
+        * { box-sizing: border-box; }
+        
+        body {
+          background: var(--bg);
+          color: var(--white);
+          font-family: 'DM Sans', sans-serif;
+          font-weight: 400;
+          overflow-x: hidden;
+          -webkit-font-smoothing: antialiased;
+        }
+
+        /* Ambient Grain Texture overlay */
+        body::before {
+          content: '';
+          position: fixed;
+          inset: -50%;
+          width: 200%;
+          height: 200%;
+          background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+          opacity: 0.045;
+          pointer-events: none;
+          z-index: 9999;
+          animation: grain 9s steps(10) infinite;
+        }
+        @keyframes grain {
+          0%,100%{transform:translate(0,0)}10%{transform:translate(-1%,-1%)}20%{transform:translate(1%,1%)}
+          30%{transform:translate(-2%,0%)}40%{transform:translate(2%,-1%)}50%{transform:translate(-1%,2%)}
+          60%{transform:translate(1%,-2%)}70%{transform:translate(-2%,1%)}80%{transform:translate(2%,2%)}90%{transform:translate(-1%,-2%)}
+        }
+
+        #cursor-glow {
+          position: fixed;
+          width: 480px;
+          height: 480px;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(34,211,238,0.055) 0%, transparent 65%);
+          pointer-events: none;
+          z-index: 9998;
+          transform: translate(-50%, -50%);
+          transition: left 0.25s ease-out, top 0.25s ease-out;
+          will-change: left, top;
+        }
+
+        #progress-bar {
+          position: fixed;
+          top: 0; left: 0;
+          height: 2px;
+          background: linear-gradient(90deg, var(--teal) 0%, var(--amber) 100%);
+          z-index: 10001;
+          width: 0%;
+          transition: width 0.08s linear;
+        }
+
+        /* Navigation Style */
+        nav {
+          position: fixed;
+          top: 0; left: 0; right: 0;
+          z-index: 1000;
+          padding: 0 52px;
+          height: 68px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          transition: background 0.5s ease, backdrop-filter 0.5s ease, border-color 0.5s ease;
+          border-bottom: 1px solid transparent;
+        }
+        nav.scrolled {
+          background: rgba(7,7,7,0.88);
+          backdrop-filter: blur(24px);
+          -webkit-backdrop-filter: blur(24px);
+          border-color: var(--border);
+        }
+        .nav-logo {
+          font-family: 'Syne', sans-serif;
+          font-weight: 800;
+          font-size: 15px;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+          color: var(--white);
+          text-decoration: none;
+          white-space: nowrap;
+        }
+        .nav-logo em { color: var(--amber); font-style: normal; }
+        .nav-right { display: flex; align-items: center; gap: 20px; }
+        .nav-label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+        .btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          gap: 7px;
+          font-family: 'Syne', sans-serif;
+          font-weight: 800;
+          letter-spacing: 0.4px;
+          border-radius: 7px;
+          cursor: pointer;
+          border: none;
+          position: relative;
+          overflow: hidden;
+          transition: transform 0.2s ease, box-shadow 0.2s ease;
+          text-decoration: none;
+          touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent;
+          min-height: 44px;
+        }
+        .btn::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%);
+          transform: translateX(-100%);
+          transition: transform 0.55s ease;
+        }
+        .btn:hover::before { transform: translateX(100%); }
+        .btn:hover { transform: translateY(-1px); }
+        .btn-amber {
+          background: var(--amber);
+          color: #0A0500;
+          font-size: 13px;
+          padding: 10px 20px;
+        }
+        .btn-amber:hover { box-shadow: 0 8px 28px rgba(245,158,11,0.38); }
+        .btn-amber-lg {
+          background: var(--amber);
+          color: #0A0500;
+          font-size: 17px;
+          padding: 18px 38px;
+          border-radius: 9px;
+          animation: pulseGlow 3.5s ease-in-out infinite;
+        }
+        .btn-amber-lg:hover { box-shadow: 0 12px 40px rgba(245,158,11,0.5); transform: translateY(-2px); }
+        @keyframes pulseGlow {
+          0%,100%{box-shadow:0 0 20px rgba(245,158,11,0.25)}
+          50%{box-shadow:0 0 42px rgba(245,158,11,0.5)}
+        }
+
+        /* Wrappers */
+        .wrap { max-width: 1100px; margin: 0 auto; padding: 0 52px; }
+        .wrap-sm { max-width: 780px; margin: 0 auto; padding: 0 52px; }
+        .wrap-med { max-width: 920px; margin: 0 auto; padding: 0 52px; }
+
+        /* Scroll Animations setup classes */
+        .reveal { opacity: 0; transform: translateY(36px); transition: opacity 0.75s var(--ease), transform 0.75s var(--ease); }
+        .reveal.go { opacity: 1; transform: translateY(0); }
+        .reveal-left { opacity: 0; transform: translateX(-40px); transition: opacity 0.75s var(--ease), transform 0.75s var(--ease); }
+        .reveal-left.go { opacity: 1; transform: translateX(0); }
+        .reveal-right { opacity: 0; transform: translateX(40px); transition: opacity 0.75s var(--ease), transform 0.75s var(--ease); }
+        .reveal-right.go { opacity: 1; transform: translateX(0); }
+        .d1{transition-delay:.1s}.d2{transition-delay:.2s}.d3{transition-delay:.3s}
+        .d4{transition-delay:.4s}.d5{transition-delay:.5s}.d6{transition-delay:.6s}
+
+        /* Secton Tags display */
+        .stag {
+          display: inline-flex; align-items: center; gap: 8px;
+          font-size: 11px; font-weight: 600;
+          letter-spacing: 3px; text-transform: uppercase;
+          margin-bottom: 22px;
+        }
+        .stag .pip { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+        /* ─── HERO ─────────────────────────────────────────────────────── */
+        #hero {
+          min-height: 100vh;
+          min-height: 100svh;
+          display: flex; align-items: center; justify-content: center;
+          text-align: center;
+          padding: 110px 52px 90px;
+          position: relative;
+          background:
+            linear-gradient(rgba(34,211,238,0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(34,211,238,0.03) 1px, transparent 1px);
+          background-size: 64px 64px;
+          overflow: hidden;
+        }
+        .hero-orb {
+          position: absolute; border-radius: 50%; pointer-events: none;
+          filter: blur(2px);
+        }
+        .orb-1 {
+          width: 560px; height: 560px;
+          background: radial-gradient(circle, rgba(34,211,238,0.13) 0%, transparent 65%);
+          top: -160px; left: -160px;
+          animation: f1 20s ease-in-out infinite;
+        }
+        .orb-2 {
+          width: 440px; height: 440px;
+          background: radial-gradient(circle, rgba(245,158,11,0.10) 0%, transparent 65%);
+          bottom: -120px; right: -120px;
+          animation: f2 25s ease-in-out infinite;
+        }
+        .orb-3 {
+          width: 280px; height: 280px;
+          background: radial-gradient(circle, rgba(34,211,238,0.07) 0%, transparent 65%);
+          top: 35%; right: 8%;
+          animation: f1 16s ease-in-out infinite reverse;
+        }
+        @keyframes f1{0%,100%{transform:translate(0,0)}33%{transform:translate(50px,-30px)}66%{transform:translate(-20px,40px)}}
+        @keyframes f2{0%,100%{transform:translate(0,0)}33%{transform:translate(-40px,25px)}66%{transform:translate(25px,-45px)}}
+
+        .hero-inner { position: relative; z-index: 2; max-width: 820px; width: 100%; }
+        .hero-tag { color: var(--teal); justify-content: center; opacity: 0; animation: fadeUp 0.6s var(--ease) 0.2s forwards; }
+        .hero-h1 {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(54px, 6.5vw, 88px);
+          line-height: 1.02; margin-bottom: 22px;
+        }
+        .hero-h1 span {
+          display: block; opacity: 0; transform: translateY(28px);
+          animation: fadeUp 0.8s var(--ease) forwards;
+        }
+        .hero-h1 span:nth-child(1){animation-delay:.45s}
+        .hero-h1 span:nth-child(2){animation-delay:.62s}
+        .hero-sub {
+          font-family: 'Syne', sans-serif; font-weight: 700;
+          font-size: clamp(22px, 2.6vw, 32px);
+          color: var(--teal); line-height: 1.3; margin-bottom: 26px;
+          opacity: 0; animation: fadeUp 0.8s var(--ease) 0.8s forwards;
+        }
+        .hero-body {
+          font-size: 17px; line-height: 1.78; color: var(--muted);
+          max-width: 560px; margin: 0 auto 44px;
+          opacity: 0; animation: fadeUp 0.8s var(--ease) 1.0s forwards;
+        }
+        .hero-cta { opacity: 0; animation: fadeUp 0.8s var(--ease) 1.2s forwards; }
+        .hero-scroll {
+          position: absolute; bottom: 36px; left: 50%;
+          transform: translateX(-50%);
+          display: flex; flex-direction: column; align-items: center; gap: 8px;
+          color: var(--muted); font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase;
+          opacity: 0; animation: fadeIn 1s ease 2.2s forwards;
+        }
+        .scroll-bar {
+          width: 1px; height: 44px;
+          background: linear-gradient(to bottom, var(--muted), transparent);
+          animation: sb 2.2s ease-in-out infinite;
+        }
+        @keyframes sb{0%,100%{opacity:.3;transform:scaleY(1)}50%{opacity:1;transform:scaleY(.55)}}
+        @keyframes fadeUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+        /* ─── PAIN ──────────────────────────────────────────────────────── */
+        #pain { padding: 110px 0; }
+        .pain-head { margin-bottom: 44px; }
+        .section-title {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(36px, 4vw, 54px);
+          line-height: 1.08; margin-bottom: 14px;
+        }
+        .section-sub { font-size: 17px; color: var(--muted); line-height: 1.7; max-width: 520px; }
+        .pain-grid {
+          display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px;
+        }
+        .pcard {
+          display: flex; align-items: flex-start; gap: 14px;
+          background: var(--surface); border: 1px solid var(--border);
+          border-radius: var(--radius); padding: 18px 22px;
+          transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+          cursor: default;
+        }
+        .pcard:hover { background: rgba(239,68,68,0.06); border-color: rgba(239,68,68,0.22); transform: translateX(3px); }
+        .px { color: var(--red); font-weight: 700; font-size: 15px; flex-shrink: 0; margin-top: 1px; }
+        .ptext { font-size: 15px; color: var(--muted); line-height: 1.55; }
+        .pain-close {
+          background: rgba(34,211,238,0.05);
+          border: 1px solid var(--border-teal);
+          border-radius: var(--radius); padding: 26px 32px; text-align: center;
+        }
+        .pain-close h3 {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(18px, 2vw, 24px); margin-bottom: 8px;
+        }
+        .pain-close p { font-size: 15px; color: var(--teal); }
+
+        /* ─── REFRAME ───────────────────────────────────────────────────── */
+        #reframe { padding: 130px 0; position: relative; }
+        .reframe-inner { text-align: center; }
+        .reframe-quote {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(38px, 5vw, 66px);
+          line-height: 1.08; max-width: 700px; margin: 0 auto 28px;
+        }
+        .accent-bar { width: 56px; height: 3px; background: var(--teal); border-radius: 2px; margin: 0 auto 28px; }
+        .reframe-sub {
+          font-family: 'Syne', sans-serif; font-weight: 700;
+          font-size: clamp(18px, 2vw, 26px); line-height: 1.35;
+          max-width: 580px; margin: 0 auto 20px;
+        }
+        .reframe-body {
+          font-size: 16px; color: var(--muted); line-height: 1.78;
+          max-width: 520px; margin: 0 auto 40px;
+        }
+        .reframe-box {
+          display: inline-block;
+          background: rgba(34,211,238,0.06);
+          border: 1px solid rgba(34,211,238,0.28);
+          border-radius: var(--radius); padding: 22px 44px;
+        }
+        .reframe-box p {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(18px, 2vw, 24px); line-height: 1.35;
+        }
+        .reframe-box p + p { color: var(--teal); margin-top: 4px; }
+
+        /* ─── NUMBERS ───────────────────────────────────────────────────── */
+        #numbers {
+          border-top: 1px solid var(--border);
+          border-bottom: 1px solid var(--border);
+        }
+        .num-row {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          background: var(--border);
+          gap: 1px;
+        }
+        .num-cell {
+          background: var(--bg);
+          padding: 52px 32px; text-align: center;
+          transition: background 0.3s ease;
+        }
+        .num-cell:hover { background: rgba(255,255,255,0.02); }
+        .num-val {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(44px, 4vw, 60px); line-height: 1;
+          margin-bottom: 10px;
+        }
+        .num-val.tc { color: var(--teal); }
+        .num-val.ac { color: var(--amber); }
+        .num-lbl { font-size: 12px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; }
+
+        /* ─── REVEAL ────────────────────────────────────────────────────── */
+        #reveal { padding: 130px 0; position: relative; }
+        .reveal-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 90px; align-items: center; }
+        .reveal-eyebrow { font-size: 11px; font-weight: 600; color: var(--teal); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 20px; }
+        .reveal-title {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(54px, 5.5vw, 76px); line-height: 0.92; margin-bottom: 26px;
+        }
+        .reveal-title .amber-line { color: var(--amber); }
+        .reveal-tagline { font-size: 15px; color: var(--muted); line-height: 1.75; margin-bottom: 32px; max-width: 400px; }
+        .price-badge {
+          display: inline-flex; align-items: center; gap: 18px;
+          background: var(--amber-dim); border: 1px solid rgba(245,158,11,0.3);
+          border-radius: 9px; padding: 14px 22px;
+        }
+        .price-big { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 34px; color: var(--amber); }
+        .feat-list { display: flex; flex-direction: column; gap: 11px; }
+        .feat {
+          display: flex; align-items: center; gap: 14px;
+          background: var(--surface); border: 1px solid var(--border);
+          border-radius: 8px; padding: 14px 18px;
+          transition: background 0.25s, border-color 0.25s, transform 0.25s;
+          cursor: default;
+        }
+        .feat:hover { background: rgba(34,211,238,0.05); border-color: var(--border-teal); transform: translateX(5px); }
+        .feat-check { color: var(--teal); font-weight: 700; font-size: 14px; flex-shrink: 0; }
+        .feat-name { font-size: 14.5px; font-weight: 500; }
+
+        /* ─── FRAMEWORK ─────────────────────────────────────────────────── */
+        #framework {
+          padding: 130px 0;
+          background: rgba(34,211,238,0.018);
+          border-top: 1px solid var(--border);
+          border-bottom: 1px solid var(--border);
+        }
+        .fw-head { text-align: center; margin-bottom: 60px; }
+        .fw-head .section-title { text-align: center; }
+        .fw-sub { font-size: 16px; color: var(--muted); text-align: center; max-width: 480px; margin: 0 auto; }
+        .drive-stack { display: flex; flex-direction: column; gap: 11px; }
+        .drive-item {
+          display: flex; align-items: stretch;
+          border-radius: 11px; overflow: hidden;
+          border: 1px solid;
+          transition: transform 0.3s ease, box-shadow 0.3s ease;
+          cursor: pointer;
+        }
+        .drive-item:hover { transform: translateX(4px); }
+        .drive-item.tc-item { background: rgba(34,211,238,0.05); border-color: rgba(34,211,238,0.2); }
+        .drive-item.ac-item { background: rgba(245,158,11,0.05); border-color: rgba(245,158,11,0.2); }
+        .drive-item.tc-item:hover { box-shadow: -4px 0 20px rgba(34,211,238,0.15); }
+        .drive-item.ac-item:hover { box-shadow: -4px 0 20px rgba(245,158,11,0.15); }
+        .drive-letter-box {
+          width: 76px; flex-shrink: 0;
+          display: flex; align-items: center; justify-content: center;
+          font-family: 'Syne', sans-serif; font-weight: 800; font-size: 30px;
+        }
+        .tc-item .drive-letter-box { background: rgba(34,211,238,0.15); color: var(--teal); }
+        .ac-item .drive-letter-box { background: rgba(245,158,11,0.15); color: var(--amber); }
+        .drive-body { flex: 1; padding: 18px 24px; }
+        .drive-word {
+          font-family: 'Syne', sans-serif; font-weight: 800; font-size: 16px; margin-bottom: 5px;
+        }
+        .tc-item .drive-word { color: var(--teal); }
+        .ac-item .drive-word { color: var(--amber); }
+        .drive-desc { font-size: 14px; color: var(--muted); line-height: 1.55; }
+        .drive-meta {
+          display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+          padding: 0 22px; flex-shrink: 0;
+          border-left: 1px solid var(--border);
+          min-width: 110px;
+        }
+        .drive-chapters { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-align: right; }
+        .drive-badge {
+          display: inline-block; margin-top: 5px;
+          font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+          padding: 3px 9px; border-radius: 20px;
+        }
+        .tc-item .drive-badge { background: var(--teal-dim); color: var(--teal); }
+        .ac-item .drive-badge { background: var(--amber-dim); color: var(--amber); }
+
+        /* ─── INSIDE ────────────────────────────────────────────────────── */
+        #inside { padding: 130px 0; }
+        .inside-head { margin-bottom: 60px; }
+        .inside-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 32px; }
+        .col-head {
+          font-size: 11px; font-weight: 600; letter-spacing: 2.5px; text-transform: uppercase;
+          margin-bottom: 22px; padding-bottom: 14px; border-bottom: 1px solid;
+        }
+        .col-head.tc { color: var(--teal); border-color: var(--border-teal); }
+        .col-head.ac { color: var(--amber); border-color: var(--border-amber); }
+        .ch-item { display: flex; gap: 13px; align-items: flex-start; margin-bottom: 14px; }
+        .ch-num { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 12px; color: var(--teal); flex-shrink: 0; padding-top: 1px; }
+        .ch-txt { font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+        .tool-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 11px; }
+        .tool-pip { width: 4px; height: 4px; border-radius: 50%; background: var(--amber); flex-shrink: 0; margin-top: 7px; }
+        .tool-txt { font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+        .more-link { font-size: 12px; color: var(--teal); margin-top: 4px; display: block; }
+
+        /* ─── TRANSFORM ─────────────────────────────────────────────────── */
+        #transform {
+          padding: 130px 0;
+          border-top: 1px solid var(--border);
+        }
+        .tx-head { text-align: center; margin-bottom: 60px; }
+        .tx-grid { display: grid; grid-template-columns: 1fr 52px 1fr; align-items: stretch; }
+        .tx-panel { border-radius: 12px; padding: 32px 28px; }
+        .tx-before { background: rgba(24,7,7,0.85); border: 1px solid rgba(239,68,68,0.22); }
+        .tx-after { background: rgba(7,20,24,0.85); border: 1px solid rgba(34,211,238,0.22); }
+        .tx-label { font-size: 11px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 22px; }
+        .tx-label.bl { color: var(--red); }
+        .tx-label.al { color: var(--teal); }
+        .tx-row { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+        .tx-icon { font-size: 14px; font-weight: 700; flex-shrink: 0; }
+        .tx-row .tx-x { color: var(--red); }
+        .tx-row .tx-c { color: var(--teal); }
+        .tx-txt { font-size: 14.5px; line-height: 1.5; }
+        .tx-before .tx-txt { color: var(--muted); }
+        .tx-after .tx-txt { color: var(--white); }
+        .tx-sep {
+          display: flex; flex-direction: column; align-items: center;
+          justify-content: center; gap: 6px; padding: 0 2px;
+        }
+        .tx-line { flex: 1; width: 1px; background: var(--border); }
+        .tx-arr { color: var(--amber); font-size: 22px; font-weight: 700; }
+        .tx-footer { text-align: center; margin-top: 36px; }
+        .tx-footer p {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: 13px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--amber);
+        }
+
+        /* ─── OBJECTIONS ────────────────────────────────────────────────── */
+        #objections { padding: 130px 0; }
+        .obj-head { text-align: center; margin-bottom: 60px; }
+        .obj-stack { display: flex; flex-direction: column; gap: 14px; }
+        .obj-card {
+          background: var(--surface);
+          border: 1px solid rgba(34,211,238,0.12);
+          border-radius: 12px; padding: 28px 32px;
+          transition: border-color 0.3s, background 0.3s, transform 0.3s;
+          cursor: default;
+        }
+        .obj-card:hover { border-color: rgba(34,211,238,0.3); background: rgba(34,211,238,0.04); transform: translateX(4px); }
+        .obj-q {
+          font-family: 'Syne', sans-serif; font-weight: 700;
+          font-size: clamp(16px, 1.8vw, 19px); line-height: 1.3; margin-bottom: 16px;
+        }
+        .obj-a { display: flex; gap: 12px; align-items: flex-start; }
+        .obj-arr { color: var(--teal); font-weight: 700; font-size: 18px; flex-shrink: 0; }
+        .obj-txt { font-size: 15px; color: var(--teal); line-height: 1.65; }
+
+        /* ─── VALUE + CTA ───────────────────────────────────────────────── */
+        #value { padding: 130px 0; position: relative; overflow: hidden; }
+        .value-orb {
+          position: absolute; top: -80px; right: -180px;
+          width: 540px; height: 540px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(245,158,11,0.11) 0%, transparent 65%);
+          pointer-events: none;
+        }
+        .value-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 100px; align-items: center; }
+        .value-eyebrow { font-size: 11px; font-weight: 600; color: var(--teal); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 32px; }
+        .val-row {
+          display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 13px;
+        }
+        .val-left { display: flex; align-items: center; gap: 10px; }
+        .val-check { color: var(--teal); font-size: 13px; font-weight: 700; }
+        .val-name { font-size: 14.5px; color: var(--muted); }
+        .val-strike { font-size: 13px; color: var(--dark); text-decoration: line-through; flex-shrink: 0; }
+        .val-divider { height: 1px; background: var(--border); margin: 20px 0; }
+        .val-total { display: flex; justify-content: space-between; align-items: center; }
+        .val-total-lbl { font-size: 13px; color: var(--muted); }
+        .val-total-num { font-size: 14px; font-weight: 600; color: var(--dark); text-decoration: line-through; }
+        .cta-panel { text-align: center; position: relative; z-index: 2; }
+        .cta-eyebrow { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 12px; }
+        .cta-price {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(72px, 8vw, 100px);
+          color: var(--amber); line-height: 0.88;
+          margin-bottom: 12px;
+          text-shadow: 0 0 60px rgba(245,158,11,0.3);
+        }
+        .cta-note-sm { font-size: 13px; color: var(--muted); margin-bottom: 32px; }
+        .cta-btn-wrap { margin-bottom: 18px; }
+        .cta-quote {
+          font-size: 13px; color: var(--muted);
+          font-style: italic; line-height: 1.65; max-width: 280px; margin: 0 auto;
+        }
+
+        /* ─── FLOATING CTA ──────────────────────────────────────────────── */
+        #floating {
+          position: fixed; bottom: 24px; left: 50%;
+          --float-x: -50%;
+          --float-y: 100px;
+          transform: translateX(var(--float-x)) translateY(var(--float-y));
+          z-index: 900;
+          background: rgba(7,7,7,0.92);
+          backdrop-filter: blur(20px);
+          -webkit-backdrop-filter: blur(20px);
+          border: 1px solid rgba(245,158,11,0.28);
+          border-radius: 100px;
+          padding: 11px 11px 11px 24px;
+          display: flex; align-items: center; gap: 18px;
+          transition: transform 0.55s var(--ease), opacity 0.55s ease;
+          opacity: 0; white-space: nowrap;
+          box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+        }
+        #floating.show { --float-y: 0px; opacity: 1; }
+        .float-txt { font-size: 13.5px; color: var(--muted); }
+        .float-txt strong { color: var(--white); font-weight: 600; }
+
+        /* ─── FOOTER ────────────────────────────────────────────────────── */
+        footer {
+          padding: 44px 52px;
+          border-top: 1px solid var(--border);
+          display: flex; align-items: center; justify-content: space-between;
+        }
+        .footer-logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 14px; letter-spacing: 1.5px; text-transform: uppercase; }
+        .footer-logo em { color: var(--amber); font-style: normal; }
+        .footer-disc { font-size: 12px; color: #374151; max-width: 440px; text-align: right; line-height: 1.6; }
+
+
+        /* ─── LEAD MAGNET ───────────────────────────────────────────── */
+        #lead-magnet {
+          padding: 130px 0;
+          background: rgba(34,211,238,0.018);
+          border-top: 1px solid var(--border);
+          border-bottom: 1px solid var(--border);
+          position: relative;
+          overflow: hidden;
+        }
+        .lm-orb {
+          position: absolute; top: -160px; left: -220px;
+          width: 640px; height: 640px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(34,211,238,0.055) 0%, transparent 65%);
+          pointer-events: none;
+        }
+        .lm-grid {
+          display: grid;
+          grid-template-columns: 1.1fr 1fr;
+          gap: 80px;
+          align-items: center;
+        }
+        .lm-eyebrow {
+          font-size: 11px; font-weight: 600; color: var(--teal);
+          letter-spacing: 3px; text-transform: uppercase; margin-bottom: 20px;
+        }
+        .lm-title {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: clamp(30px, 3.2vw, 46px); line-height: 1.06;
+          margin-bottom: 18px;
+        }
+        .lm-title .tl { color: var(--teal); }
+        .lm-body {
+          font-size: 15.5px; color: var(--muted); line-height: 1.72;
+          margin-bottom: 32px; max-width: 460px;
+        }
+        .lm-pills { display: flex; flex-direction: column; gap: 9px; margin-bottom: 34px; }
+        .lm-pill {
+          display: flex; align-items: center; gap: 12px;
+          background: rgba(34,211,238,0.07); border: 1px solid rgba(34,211,238,0.18);
+          border-radius: 8px; padding: 11px 16px;
+          transition: background 0.2s, border-color 0.2s;
+        }
+        .lm-pill:hover { background: rgba(34,211,238,0.11); border-color: rgba(34,211,238,0.28); }
+        .lm-pill-check { color: var(--teal); font-size: 13px; font-weight: 700; flex-shrink: 0; }
+        .lm-pill-text { font-size: 14px; color: var(--white); line-height: 1.35; }
+        .lm-form-wrap { display: flex; flex-direction: column; gap: 0; }
+        .lm-form { display: flex; gap: 9px; max-width: 480px; }
+        .lm-input {
+          flex: 1; background: rgba(255,255,255,0.05);
+          border: 1px solid rgba(255,255,255,0.1);
+          border-radius: 8px; padding: 0 18px; height: 52px;
+          font-size: 15px; color: var(--white);
+          font-family: 'DM Sans', sans-serif; outline: none;
+          transition: border-color 0.25s, background 0.25s;
+          min-width: 0;
+        }
+        .lm-input::placeholder { color: var(--dark); }
+        .lm-input:focus {
+          border-color: rgba(34,211,238,0.4);
+          background: rgba(34,211,238,0.05);
+        }
+        .btn-teal {
+          background: var(--teal); color: #020E12;
+          font-size: 13.5px; padding: 0 24px; height: 52px;
+          flex-shrink: 0; border-radius: 8px; white-space: nowrap;
+        }
+        .btn-teal:hover { box-shadow: 0 8px 28px rgba(34,211,238,0.32); }
+        .btn-teal:disabled { opacity: 0.65; cursor: not-allowed; }
+        .lm-note { font-size: 12px; color: var(--dark); margin-top: 13px; }
+        .lm-success {
+          display: flex; align-items: flex-start; gap: 16px;
+          background: rgba(34,211,238,0.07); border: 1px solid rgba(34,211,238,0.28);
+          border-radius: 12px; padding: 24px 28px; max-width: 480px;
+        }
+        .lm-success-icon {
+          color: var(--teal); font-size: 20px; font-weight: 700;
+          flex-shrink: 0; line-height: 1.3;
+        }
+        .lm-success-title {
+          font-family: 'Syne', sans-serif; font-weight: 800;
+          font-size: 16px; margin-bottom: 7px;
+        }
+        .lm-success-body { font-size: 14px; color: var(--muted); line-height: 1.65; }
+        .lm-right { display: flex; flex-direction: column; gap: 14px; }
+        .lm-preview {
+          background: var(--surface); border: 1px solid var(--border);
+          border-radius: 12px; padding: 26px 28px;
+          transition: border-color 0.3s, background 0.3s;
+        }
+        .lm-preview:hover { border-color: rgba(34,211,238,0.22); background: rgba(34,211,238,0.03); }
+        .lm-preview-tag {
+          font-size: 10px; font-weight: 600; color: var(--teal);
+          letter-spacing: 2.5px; text-transform: uppercase; margin-bottom: 12px;
+        }
+        .lm-preview-name {
+          font-family: 'Syne', sans-serif; font-weight: 700;
+          font-size: 13.5px; color: var(--white); margin-bottom: 12px;
+        }
+        .lm-preview-excerpt {
+          font-size: 13.5px; color: var(--muted); line-height: 1.65;
+          font-style: italic; border-left: 2px solid rgba(34,211,238,0.3);
+          padding-left: 14px;
+        }
+
+        /* ─── RESPONSIVE — COMPREHENSIVE PREMIUM MOBILE LAYOUTS ──────────── */
+
+        @media (pointer: coarse) {
+          #cursor-glow { display: none !important; }
+          .pcard:hover { transform: none !important; background: var(--surface) !important; border-color: var(--border) !important; }
+          .feat:hover { transform: none !important; background: var(--surface) !important; border-color: var(--border) !important; }
+          .drive-item:hover { transform: none !important; box-shadow: none !important; }
+          .obj-card:hover { transform: none !important; background: var(--surface) !important; border-color: rgba(34,211,238,0.12) !important; }
+          .btn:hover { transform: none !important; }
+          .btn:active { transform: scale(0.97) !important; opacity: 0.9 !important; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
+          .hero-h1 span, .hero-tag, .hero-sub, .hero-body, .hero-cta, .hero-scroll {
+            opacity: 1 !important; transform: none !important; animation: none !important;
+          }
+          .reveal, .reveal-left, .reveal-right { opacity: 1 !important; transform: none !important; transition: none !important; }
+          .orb-1, .orb-2, .orb-3 { animation: none !important; }
+          .scroll-bar { animation: none !important; }
+        }
+
+        @media (max-width: 960px) {
+          nav { padding: 0 24px; height: 62px; }
+          .nav-label { display: none !important; }
+          .wrap, .wrap-sm, .wrap-med { padding: 0 24px; }
+          footer { padding: 36px 24px; }
+
+          #hero { padding: 100px 24px 80px; background: var(--bg); }
+          .orb-1 { width: 360px; height: 360px; top: -100px; left: -100px; }
+          .orb-2 { width: 280px; height: 280px; bottom: -80px; right: -80px; }
+          .orb-3 { display: none; }
+
+          #pain, #reframe, #reveal, #framework,
+          #inside, #transform, #objections, #value { padding: 90px 24px; }
+
+          .reveal-grid { grid-template-columns: 1fr; gap: 48px; }
+          .value-grid { grid-template-columns: 1fr; gap: 48px; }
+          .inside-grid { grid-template-columns: 1fr; gap: 36px; }
+          .lm-grid { grid-template-columns: 1fr; gap: 48px; }
+
+          .tx-grid { grid-template-columns: 1fr; gap: 0; }
+          .tx-sep { display: none; }
+          .tx-before { border-radius: 12px 12px 4px 4px; margin-bottom: 10px; }
+          .tx-after { border-radius: 4px 4px 12px 12px; }
+
+          .num-row { grid-template-columns: 1fr 1fr; }
+          .pain-grid { grid-template-columns: 1fr; }
+
+          .drive-meta { display: none; }
+          .cta-price { font-size: 80px; }
+
+          .reveal-tagline { max-width: 100%; }
+          .reframe-body { max-width: 100%; }
+        }
+
+        @media (max-width: 768px) {
+          html, body {
+            width: 100%;
+            max-width: 100vw;
+            overflow-x: hidden;
+          }
+          
+          nav {
+            padding: 0 20px !important;
+            height: 60px !important;
+          }
+          .nav-logo {
+            font-size: 12.5px !important;
+            letter-spacing: 0.5px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+          }
+          .nav-right {
+            gap: 12px !important;
+            flex-shrink: 0 !important;
+          }
+          .nav-label {
+            display: none !important;
+          }
+          nav .btn-amber {
+            padding: 8px 14px !important;
+            font-size: 11.5px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+          }
+
+          #pain, #reframe, #reveal, #framework, #inside, #transform, #objections, #value {
+            padding: 32px 20px !important;
+            height: auto !important;
+          }
+          #lead-magnet { padding: 64px 20px !important; }
+          .lm-form { flex-direction: column !important; }
+          .btn-teal { width: 100% !important; height: 52px !important; }
+          .lm-title { font-size: 28px !important; }
+          .lm-body { font-size: 14.5px !important; }
+          #hero {
+            padding: 96px 20px 64px !important;
+            min-height: auto !important;
+            height: auto !important;
+          }
+          .wrap, .wrap-sm, .wrap-med {
+            padding: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+          }
+
+          .pain-grid, .inside-grid, .tx-grid {
+            display: flex !important;
+            flex-direction: column !important;
+            width: 100% !important;
+            gap: 20px !important;
+          }
+
+          #hero {
+            padding: 96px 20px 64px !important;
+            min-height: auto !important;
+          }
+          .orb-1 { width: 230px !important; height: 230px !important; top: -50px; left: -50px; }
+          .orb-2 { width: 170px !important; height: 170px !important; bottom: -40px; right: -40px; }
+          .hero-h1 {
+            font-size: clamp(32px, 8.5vw, 36px) !important;
+            letter-spacing: -0.5px !important;
+            line-height: 1.1 !important;
+            margin-bottom: 18px !important;
+          }
+          .hero-sub {
+            font-size: clamp(18px, 4.5vw, 20px) !important;
+            line-height: 1.3 !important;
+            margin-bottom: 20px !important;
+          }
+          .hero-body {
+            font-size: 15px !important;
+            max-width: 100% !important;
+            line-height: 1.65 !important;
+            margin-bottom: 32px !important;
+          }
+          .hero-cta {
+            display: flex !important;
+            justify-content: center !important;
+            width: 100% !important;
+          }
+          .hero-cta .btn-amber-lg {
+            display: inline-flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            font-size: 15px !important;
+            padding: 16px 24px !important;
+          }
+          .hero-scroll { display: none !important; }
+
+          .section-title {
+            font-size: clamp(28px, 7.5vw, 32px) !important;
+            line-height: 1.15 !important;
+            margin-bottom: 12px !important;
+          }
+          .section-sub {
+            font-size: 15px !important;
+            line-height: 1.6 !important;
+          }
+          .stag {
+            font-size: 10px !important;
+            letter-spacing: 2.5px !important;
+            margin-bottom: 16px !important;
+          }
+
+          .pain-head { margin-bottom: 28px !important; }
+          .pcard {
+            padding: 16px 18px !important;
+            width: 100% !important;
+          }
+          .ptext { font-size: 14px !important; line-height: 1.5 !important; }
+          .pain-close {
+            padding: 24px 20px !important;
+            margin-top: 8px !important;
+          }
+          .pain-close h3 { font-size: 19px !important; }
+          .pain-close p { font-size: 14px !important; }
+
+          .reframe-quote {
+            font-size: clamp(28px, 8vw, 32px) !important;
+            line-height: 1.15 !important;
+            margin-bottom: 20px !important;
+          }
+          .accent-bar { margin-bottom: 20px !important; }
+          .reframe-sub {
+            font-size: clamp(16px, 4.5vw, 21px) !important;
+            line-height: 1.4 !important;
+            margin-bottom: 16px !important;
+          }
+          .reframe-body {
+            font-size: 15px !important;
+            line-height: 1.65 !important;
+            margin-bottom: 32px !important;
+          }
+          .reframe-box {
+            display: block !important;
+            padding: 20px 22px !important;
+            text-align: center !important;
+            width: 100% !important;
+          }
+          .reframe-box p { font-size: clamp(16px, 4.5vw, 19px) !important; }
+
+          .num-row { grid-template-columns: repeat(2, 1fr) !important; }
+          .num-cell { padding: 36px 16px !important; }
+          .num-val {
+            font-size: clamp(34px, 8.5vw, 44px) !important;
+            margin-bottom: 6px !important;
+          }
+          .num-lbl { font-size: 10.5px !important; letter-spacing: 1px !important; }
+
+          .reveal-eyebrow { margin-bottom: 12px !important; }
+          .reveal-title {
+            font-size: clamp(32px, 8.5vw, 36px) !important;
+            line-height: 1.1 !important;
+            margin-bottom: 18px !important;
+          }
+          .reveal-tagline {
+            font-size: 14.5px !important;
+            line-height: 1.65 !important;
+            margin-bottom: 24px !important;
+          }
+          .price-badge {
+            flex-direction: row !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+            gap: 16px !important;
+            padding: 12px 18px !important;
+            width: auto !important;
+            display: inline-flex !important;
+          }
+          .price-big { font-size: 28px !important; }
+          .feat-list { margin-top: 10px !important; }
+          .feat { padding: 12px 14px !important; width: 100% !important; }
+          .feat-name { font-size: 14px !important; }
+
+          .fw-head { margin-bottom: 32px !important; }
+          .fw-sub { font-size: 15px !important; line-height: 1.6 !important; }
+          .drive-stack {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 16px !important;
+            width: 100% !important;
+          }
+          .drive-item {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: fill !important;
+            border-radius: 10px !important;
+            padding: 16px !important;
+            gap: 12px !important;
+            width: 100% !important;
+          }
+          .drive-letter-box {
+            width: 44px !important;
+            height: 44px !important;
+            border-radius: 6px !important;
+            font-size: 20px !important;
+            flex-shrink: 0 !important;
+          }
+          .drive-body { padding: 0 !important; width: 100% !important; }
+          .drive-word { font-size: 15px !important; margin-bottom: 4px !important; }
+          .drive-desc { font-size: 13.5px !important; line-height: 1.5 !important; }
+          
+          /* Retained and styled drive letters on mobile */
+          .drive-meta {
+            display: flex !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            border-left: none !important;
+            border-top: 1px solid var(--border) !important;
+            padding: 12px 0 0 0 !important;
+            margin-top: 4px !important;
+            min-width: unset !important;
+            width: 100% !important;
+          }
+          .drive-chapters { text-align: left !important; font-size: 11px !important; }
+          .drive-badge { margin-top: 0 !important; font-size: 9.5px !important; }
+
+          .inside-head { margin-bottom: 36px !important; }
+          .col-head { margin-bottom: 16px !important; padding-bottom: 10px !important; font-size: 11px !important; }
+          .ch-item { margin-bottom: 12px !important; }
+          .ch-txt, .tool-txt { font-size: 13.5px !important; line-height: 1.45 !important; }
+
+          .tx-head { margin-bottom: 36px !important; }
+          .tx-panel { padding: 24px 20px !important; }
+          .tx-label { margin-bottom: 16px !important; font-size: 10.5px !important; }
+          .tx-row { margin-bottom: 12px !important; }
+          .tx-txt { font-size: 13.5px !important; }
+          .tx-sep {
+            display: flex !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 12px !important;
+            padding: 12px 0 !important;
+            width: 100% !important;
+          }
+          .tx-line {
+            flex: 1 !important;
+            height: 1px !important;
+            width: auto !important;
+            background: var(--border) !important;
+          }
+          .tx-arr {
+            transform: rotate(90deg) !important;
+            font-size: 20px !important;
+          }
+
+          .obj-head { margin-bottom: 36px !important; }
+          .obj-card { padding: 20px 22px !important; }
+          .obj-q { font-size: 16px !important; margin-bottom: 12px !important; }
+          .obj-txt { font-size: 14px !important; line-height: 1.6 !important; }
+
+          .value-eyebrow { margin-bottom: 24px !important; text-align: center !important; }
+          .value-grid {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 40px !important;
+            width: 100% !important;
+          }
+          .val-row { margin-bottom: 12px !important; }
+          .val-name { font-size: 13.5px !important; }
+          .val-strike { font-size: 12.5px !important; }
+          .cta-panel {
+            border-top: 1px solid var(--border) !important;
+            padding-top: 36px !important;
+            width: 100% !important;
+          }
+          .cta-price { font-size: clamp(48px, 11vw, 56px) !important; line-height: 1.0 !important; }
+          .cta-panel .btn-amber-lg {
+            display: inline-flex !important;
+            justify-content: center !important;
+            width: 100% !important;
+            padding: 16px 20px !important;
+            font-size: 15px !important;
+          }
+          .cta-quote { max-width: 100% !important; }
+
+          footer {
+            padding: 32px 20px !important;
+            flex-direction: column !important;
+            gap: 16px !important;
+            text-align: center !important;
+          }
+          .footer-disc {
+            text-align: center !important;
+            max-width: 100% !important;
+            font-size: 11.5px !important;
+            line-height: 1.5 !important;
+          }
+
+          #floating {
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            border-radius: 0 !important;
+            border-left: none !important;
+            border-right: none !important;
+            border-bottom: none !important;
+            padding: 11px 16px !important;
+            padding-bottom: calc(11px + env(safe-area-inset-bottom)) !important;
+            white-space: normal !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            gap: 12px !important;
+            --float-x: 0% !important;
+            --float-y: 100px !important;
+            transform: translateX(0) translateY(100px) !important;
+          }
+          #floating.show {
+            transform: translateX(0) translateY(0) !important;
+          }
+          .float-txt {
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            flex: 1 !important;
+            min-width: 0 !important;
+            white-space: normal !important;
+            line-height: 1.25 !important;
+            overflow: visible !important;
+          }
+          .float-detail {
+            display: none !important; /* Hidden on mobile to prevent wrapping */
+          }
+        }
+
+        @media (max-width: 480px) {
+          nav {
+            padding: 0 10px !important;
+            height: 52px !important;
+          }
+          .nav-logo {
+            font-size: 10.5px !important;
+            letter-spacing: 0.2px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+          }
+          .nav-right {
+            gap: 6px !important;
+            flex-shrink: 0 !important;
+          }
+          nav .btn-amber {
+            padding: 6px 10px !important;
+            font-size: 9.5px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+          }
+
+          #floating {
+            padding: 10px 12px !important;
+            padding-bottom: calc(10px + env(safe-area-inset-bottom)) !important;
+            gap: 8px !important;
+          }
+          .float-txt {
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            flex: 1 !important;
+            min-width: 0 !important;
+            white-space: normal !important;
+            line-height: 1.2 !important;
+            overflow: visible !important;
+          }
+
+          #pain, #reframe, #reveal, #framework, #inside, #transform, #objections, #value {
+            padding: 32px 16px !important;
+          }
+          #hero {
+            padding: 96px 16px 48px !important;
+          }
+
+          .hero-h1 { font-size: 32px !important; }
+          .hero-sub { font-size: 17.5px !important; }
+          .hero-body { font-size: 14.5px !important; }
+          .hero-cta .btn-amber-lg { font-size: 14.5px !important; padding: 15px 20px !important; }
+
+          .section-title { font-size: 26px !important; }
+          .section-sub { font-size: 14.5px !important; }
+
+          .num-cell { padding: 28px 10px !important; }
+          .num-val { font-size: 30px !important; }
+          .num-lbl { font-size: 10px !important; letter-spacing: 0.5px !important; }
+
+          .reframe-quote { font-size: 25px !important; line-height: 1.1 !important; }
+          .reframe-sub { font-size: 15.5px !important; }
+          .reframe-body { font-size: 14.5px !important; }
+          .reframe-box p { font-size: 15px !important; }
+
+          .reveal-title { font-size: 32px !important; }
+          .reveal-tagline { font-size: 14px !important; }
+
+          .drive-letter-box { width: 38px !important; height: 38px !important; font-size: 18px !important; }
+          .drive-word { font-size: 14.5px !important; }
+          .drive-desc { font-size: 13px !important; }
+
+          .obj-card { padding: 16px 16px !important; }
+          .obj-q { font-size: 14.5px !important; }
+          .obj-txt { font-size: 13.5px !important; }
+
+          .cta-price { font-size: 48px !important; }
+          .cta-note-sm { font-size: 12px !important; margin-bottom: 20px !important; }
+          .val-name { font-size: 13px !important; }
+
+          #floating .btn-amber {
+            padding: 7px 11px !important;
+            font-size: 10px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+          }
+        }
+
+        @media (max-width: 360px) {
+          .nav-logo {
+            font-size: 9.8px !important;
+          }
+          nav .btn-amber {
+            padding: 6px 8px !important;
+            font-size: 8.8px !important;
+          }
+          .nav-label { display: none !important; }
+          .hero-h1 { font-size: 28px !important; }
+          .float-txt {
+            font-size: 11px !important;
+          }
+          #floating .btn-amber {
+            padding: 6px 8px !important;
+            font-size: 8.5px !important;
+          }
+        }
+      `}</style>
+
+      <div id="cursor-glow" />
+      <div id="progress-bar" />
+
+      {/* NAV */}
+      <nav id="nav" className={scrolled ? 'scrolled' : ''}>
+        <a href="#hero" className="nav-logo">
+          The&nbsp;<em>Dopamine</em>&nbsp;Deficit
+        </a>
+        <div className="nav-right">
+          <span className="nav-label">$47 · Instant PDF</span>
+          <a href="https://invictus15.gumroad.com/l/the-dopamine-deficit" target="_blank" rel="noopener noreferrer" className="btn btn-amber">Get Access →</a>
+        </div>
+      </nav>
+
+      {/* HERO */}
+      <section id="hero">
+        <div className="hero-orb orb-1" />
+        <div className="hero-orb orb-2" />
+        <div className="hero-orb orb-3" />
+        <div className="hero-inner">
+          <div className="stag hero-tag">
+            <span className="pip" />
+            For Late-Diagnosed ADHD Professionals
+          </div>
+          <h1 className="hero-h1">
+            <span>You're not lazy.</span>
+            <span>You're not broken.</span>
+          </h1>
+          <p className="hero-sub">You've been running on the wrong operating system.</p>
+          <p className="hero-body">
+            For years you've compensated. You've masked. You've run every last reserve of emergency power into the ground.
+            The system didn't fail — the system was never built for your brain.
+          </p>
+          <div className="hero-cta">
+            <a href="https://invictus15.gumroad.com/l/the-dopamine-deficit" target="_blank" rel="noopener noreferrer" className="btn btn-amber-lg">Get The Dopamine Deficit - $47 →</a>
+          </div>
+        </div>
+        <div className="hero-scroll">
+          <div className="scroll-bar" />
+          Scroll
+        </div>
+      </section>
+
+      {/* PAIN */}
+      <section id="pain">
+        <div className="wrap">
+          <div className="pain-head reveal">
+            <div className="stag" style={{ color: 'var(--muted)' }}><span className="pip" />Sound Familiar?</div>
+            <h2 className="section-title">Does any of this<br />hit close to home?</h2>
+          </div>
+          <div className="pain-grid">
+            <div className="pcard reveal d1">
+              <span className="px">✕</span>
+              <p className="ptext">You open the laptop. Close it. Reopen it. Nothing starts.</p>
+            </div>
+            <div className="pcard reveal d2">
+              <span className="px">✕</span>
+              <p className="ptext">You know exactly what to do. You just cannot make yourself begin.</p>
+            </div>
+            <div className="pcard reveal d3">
+              <span className="px">✕</span>
+              <p className="ptext">The shame of watching yourself fail at things you know how to do.</p>
+            </div>
+            <div className="pcard reveal d4">
+              <span className="px">✕</span>
+              <p className="ptext">You've tried 12 productivity systems. None of them have stuck.</p>
+            </div>
+            <div className="pcard reveal d5">
+              <span className="px">✕</span>
+              <p className="ptext">You used to be able to do this. Now it's genuinely impossible.</p>
+            </div>
+            <div className="pcard reveal d6">
+              <span className="px">✕</span>
+              <p className="ptext">Every day ends the same way: I'll definitely start tomorrow.</p>
+            </div>
+          </div>
+          <div className="pain-close reveal">
+            <h3>This isn't laziness.</h3>
+            <p>This is what running on the wrong fuel for too long actually looks like.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* REFRAME */}
+      <section id="reframe">
+        <div className="wrap-sm">
+          <div className="reframe-inner">
+            <div className="stag reveal" style={{ color: 'var(--red)', justifyContent: 'center' }}>
+              <span className="pip" />The Real Reason
+            </div>
+            <h2 className="reframe-quote reveal">The fuse didn't blow because you're weak.</h2>
+            <div className="accent-bar reveal d1" />
+            <p className="reframe-sub reveal d1">It blew because your nervous system ran on emergency power for too long.</p>
+            <p className="reframe-body reveal d2">
+              Late-diagnosed ADHD professionals don't fail. Their compensating strategies fail. There's a critical
+              difference — and it changes everything about how you recover.
+            </p>
+            <div className="reframe-box reveal d3">
+              <p>You are not the problem.</p>
+              <p>The operating system is.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* NUMBERS */}
+      <section id="numbers">
+        <div className="num-row">
+          <div className="num-cell reveal">
+            <div className="num-val tc" data-count="20" data-suffix="K+">0</div>
+            <div className="num-lbl">Words inside</div>
+          </div>
+          <div className="num-cell reveal d1">
+            <div className="num-val" data-count="7">0</div>
+            <div className="num-lbl">Complete chapters</div>
+          </div>
+          <div className="num-cell reveal d2">
+            <div className="num-val ac" data-count="10">0</div>
+            <div className="num-lbl">Workbook tools</div>
+          </div>
+          <div className="num-cell reveal d3">
+            <div className="num-val ac" data-count="10">0</div>
+            <div className="num-lbl">Professional scripts</div>
+          </div>
+        </div>
+      </section>
+
+      {/* PRODUCT REVEAL */}
+      <section id="reveal">
+        <div className="wrap">
+          <div className="reveal-grid">
+            <div className="reveal-left">
+              <p className="reveal-eyebrow">Introducing</p>
+              <h2 className="reveal-title">
+                <span style={{ display: 'block' }}>THE</span>
+                <span style={{ display: 'block' }} className="amber-line">DOPAMINE</span>
+                <span style={{ display: 'block' }}>DEFICIT</span>
+              </h2>
+              <p className="reveal-tagline">
+                The Neurodivergent Guide to Escaping ADHD Burnout, Ending Executive Paralysis, and Rebuilding Your Career
+                on Your Own Terms.
+              </p>
+              <div className="price-badge">
+                <span className="price-big">$47</span>
+                <span style={{ fontSize: '13px', color: 'var(--muted)' }}>PDF · Instant Download · 20,000+ words</span>
+              </div>
+            </div>
+            <div className="reveal-right">
+              <div className="feat-list">
+                <div className="feat d1">
+                  <span className="feat-check">✓</span>
+                  <span className="feat-name">7 Complete Chapters</span>
+                </div>
+                <div className="feat d2">
+                  <span className="feat-check">✓</span>
+                  <span className="feat-name">10 Workbook Tools</span>
+                </div>
+                <div className="feat d3">
+                  <span className="feat-check">✓</span>
+                  <span className="feat-name">10 ADHD Professional Scripts</span>
+                </div>
+                <div className="feat d4">
+                  <span className="feat-check">✓</span>
+                  <span className="feat-name">14-Day Dopamine Deficit Reset</span>
+                </div>
+                <div className="feat d5">
+                  <span className="feat-check">✓</span>
+                  <span className="feat-name">The D.R.I.V.E. Recovery Framework</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FRAMEWORK */}
+      <section id="framework">
+        <div className="wrap-med">
+          <div className="fw-head reveal">
+            <div className="stag" style={{ color: 'var(--teal)', justifyContent: 'center' }}>
+              <span className="pip" />The Recovery System
+            </div>
+            <h2 className="section-title">The D.R.I.V.E. Framework</h2>
+            <p className="fw-sub">
+              Five phases built around how your ADHD nervous system actually works — not how it's supposed to work.
+            </p>
+          </div>
+          <div className="drive-stack">
+            <div className="drive-item tc-item reveal d1">
+              <div className="drive-letter-box">D</div>
+              <div className="drive-body">
+                <p className="drive-word">DEFROST</p>
+                <p className="drive-desc">
+                  Stop the spiral. Stabilise the system. Capacity first, everything else second. You cannot build on a
+                  frozen nervous system.
+                </p>
+              </div>
+              <div className="drive-meta">
+                <p className="drive-chapters">Chapters 1 & 2</p>
+                <span className="drive-badge">Phase 1</span>
+              </div>
+            </div>
+            <div className="drive-item ac-item reveal d2">
+              <div className="drive-letter-box">R</div>
+              <div className="drive-body">
+                <p className="drive-word">REDUCE</p>
+                <p className="drive-desc">
+                  Cut friction everywhere it exists. Every unnecessary decision is costing you energy you don't have.
+                </p>
+              </div>
+              <div className="drive-meta">
+                <p className="drive-chapters">Chapters 3 & 5</p>
+                <span className="drive-badge">Phase 2</span>
+              </div>
+            </div>
+            <div className="drive-item tc-item reveal d3">
+              <div className="drive-letter-box">I</div>
+              <div className="drive-body">
+                <p className="drive-word">IGNITE</p>
+                <p className="drive-desc">
+                  Rebuild dopamine from the ground up. Generate internal fuel through interest, novelty, and genuine
+                  engagement.
+                </p>
+              </div>
+              <div className="drive-meta">
+                <p className="drive-chapters">Chapters 2 & 3</p>
+                <span className="drive-badge">Phase 3</span>
+              </div>
+            </div>
+            <div className="drive-item ac-item reveal d4">
+              <div className="drive-letter-box">V</div>
+              <div className="drive-body">
+                <p className="drive-word">VALIDATE</p>
+                <p className="drive-desc">
+                  Set your floor. Protect your capacity. Your needs are real and worth designing an entire career around.
+                </p>
+              </div>
+              <div className="drive-meta">
+                <p className="drive-chapters">Chapters 4 & 5</p>
+                <span className="drive-badge">Phase 4</span>
+              </div>
+            </div>
+            <div className="drive-item tc-item reveal d5">
+              <div className="drive-letter-box">E</div>
+              <div className="drive-body">
+                <p className="drive-word">EXPAND</p>
+                <p className="drive-desc">
+                  Grow sustainably — on your own terms. Rebuild without recreating the conditions that broke you.
+                </p>
+              </div>
+              <div className="drive-meta">
+                <p className="drive-chapters">Chapters 6 & 7</p>
+                <span className="drive-badge">Phase 5</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* INSIDE */}
+      <section id="inside">
+        <div className="wrap">
+          <div className="inside-head reveal">
+            <div className="stag" style={{ color: 'var(--muted)' }}><span className="pip" />Everything Inside</div>
+            <h2 className="section-title">The Dopamine Deficit</h2>
+            <p className="section-sub">20,000+ words. Built for the ADHD brain — not the neurotypical one.</p>
+          </div>
+          <div className="inside-grid">
+            <div className="reveal-left">
+              <p className="col-head tc">7 Chapters</p>
+              <div className="ch-item">
+                <span className="ch-num">01</span>
+                <span className="ch-txt">Diagnosing the Burnout, Not Just the Brain</span>
+              </div>
+              <div className="ch-item">
+                <span className="ch-num">02</span>
+                <span className="ch-txt">The Dopamine First-Aid Kit</span>
+              </div>
+              <div className="ch-item">
+                <span className="ch-num">03</span>
+                <span className="ch-txt">Designing an Interest-Driven Routine</span>
+              </div>
+              <div className="ch-item">
+                <span className="ch-num">04</span>
+                <span className="ch-txt">Setting Boundaries Without the Guilt</span>
+              </div>
+              <div className="ch-item">
+                <span className="ch-num">05</span>
+                <span className="ch-txt">The Minimum Viable Workday System</span>
+              </div>
+              <div className="ch-item">
+                <span className="ch-num">06</span>
+                <span className="ch-txt">Rebuilding Career Capacity Without Burning Out Again</span>
+              </div>
+              <div className="ch-item">
+                <span className="ch-num">07</span>
+                <span className="ch-txt">Your 14-Day Dopamine Deficit Reset</span>
+              </div>
+            </div>
+            <div className="reveal d2">
+              <p className="col-head ac">10 Workbook Tools</p>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Dopamine Menu Builder</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Emergency Paralysis Dashboard</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Minimum Viable Workday Tracker</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Energy Baseline Map</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Shame Spiral Interruptor</span>
+              </div>
+              <span className="more-link">+ 5 more tools →</span>
+            </div>
+            <div className="reveal d3">
+              <p className="col-head ac">10 Scripts</p>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Asking for an Extension</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Communicating a Client Delay</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Declining Professionally</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Ghosting Recovery Message</span>
+              </div>
+              <div className="tool-item">
+                <div className="tool-pip" />
+                <span className="tool-txt">Missed Deadline Restart</span>
+              </div>
+              <span className="more-link">+ 5 more scripts →</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* TRANSFORMATION */}
+      <section id="transform">
+        <div className="wrap">
+          <div className="tx-head reveal">
+            <div className="stag" style={{ color: 'var(--muted)', justifyContent: 'center' }}>
+              <span className="pip" />The Transformation
+            </div>
+            <h2 className="section-title">Before. After.</h2>
+          </div>
+          <div className="tx-grid reveal">
+            <div className="tx-panel tx-before">
+              <p className="tx-label bl">BEFORE</p>
+              <div className="tx-row">
+                <span className="tx-icon tx-x">✕</span>
+                <p className="tx-txt">Watching yourself not do things</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-x">✕</span>
+                <p className="tx-txt">Shame spirals that last for days</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-x">✕</span>
+                <p className="tx-txt">Last-minute panic as the only fuel</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-x">✕</span>
+                <p className="tx-txt">Every productivity system has failed you</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-x">✕</span>
+                <p className="tx-txt">Career quietly declining, confidence gone</p>
+              </div>
+            </div>
+            <div className="tx-sep">
+              <div className="tx-line" />
+              <p className="tx-arr">→</p>
+              <div className="tx-line" />
+            </div>
+            <div className="tx-panel tx-after">
+              <p className="tx-label al">AFTER</p>
+              <div className="tx-row">
+                <span className="tx-icon tx-c">✓</span>
+                <p className="tx-txt">A system that creates genuine access</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-c">✓</span>
+                <p className="tx-txt">Tools that interrupt the loop early</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-c">✓</span>
+                <p className="tx-txt">Sustainable engagement — not adrenaline</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-c">✓</span>
+                <p className="tx-txt">A framework built for your actual brain</p>
+              </div>
+              <div className="tx-row">
+                <span className="tx-icon tx-c">✓</span>
+                <p className="tx-txt">Career rebuilt entirely on your terms</p>
+              </div>
+            </div>
+          </div>
+          <div className="tx-footer reveal">
+            <p>THE DOPAMINE DEFICIT</p>
+          </div>
+        </div>
+      </section>
+
+      {/* OBJECTIONS */}
+      <section id="objections">
+        <div className="wrap-med">
+          <div className="obj-head reveal">
+            <div className="stag" style={{ color: 'var(--muted)', justifyContent: 'center' }}>
+              <span className="pip" />You Might Be Thinking...
+            </div>
+            <h2 className="section-title">Fair questions.<br />Direct answers.</h2>
+          </div>
+          <div className="obj-stack">
+            <div className="obj-card reveal d1">
+              <p className="obj-q">"I've tried every productivity system."</p>
+              <div className="obj-a">
+                <span className="obj-arr">→</span>
+                <p className="obj-txt">
+                  They were all built for neurotypical brains. This one was built for yours. The D.R.I.V.E. framework
+                  starts where those systems never go — with how ADHD dopamine regulation actually works.
+                </p>
+              </div>
+            </div>
+            <div className="obj-card reveal d2">
+              <p className="obj-q">"I can't concentrate enough to read a whole book right now."</p>
+              <div className="obj-a">
+                <span className="obj-arr">→</span>
+                <p className="obj-txt">
+                  The tools work in under 5 minutes. The First-Aid Protocol in Chapter 2 is designed specifically for
+                  people who are too frozen to read. Start there. Nothing else required today.
+                </p>
+              </div>
+            </div>
+            <div className="obj-card reveal d3">
+              <p className="obj-q">"$47 is a lot when I'm already struggling."</p>
+              <div className="obj-a">
+                <span className="obj-arr">→</span>
+                <p className="obj-txt">
+                  The 10 professional scripts alone will save relationships you're currently watching go silent. One
+                  recovered client, one protected deadline, one difficult conversation navigated — and this pays for
+                  itself many times over.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* LEAD MAGNET — Free Script Pack */}
+      <section id="lead-magnet">
+        <div className="lm-orb" />
+        <div className="wrap">
+          <div className="lm-grid">
+
+            {/* LEFT — form */}
+            <div>
+              <p className="lm-eyebrow reveal">Free Resource</p>
+              <h2 className="lm-title reveal">
+                Not ready yet?<br />
+                <span className="tl">Get 3 free scripts first.</span>
+              </h2>
+              <p className="lm-body reveal">
+                These are the three professional situations ADHD workers dread most — the ones you've been avoiding for
+                days or weeks. Use one today. No purchase required.
+              </p>
+              <div className="lm-pills reveal">
+                <div className="lm-pill">
+                  <span className="lm-pill-check">✓</span>
+                  <span className="lm-pill-text">Recovering after ghosting someone professionally</span>
+                </div>
+                <div className="lm-pill">
+                  <span className="lm-pill-check">✓</span>
+                  <span className="lm-pill-text">Restarting contact after a missed deadline</span>
+                </div>
+                <div className="lm-pill">
+                  <span className="lm-pill-check">✓</span>
+                  <span className="lm-pill-text">Asking for an extension without over-explaining</span>
+                </div>
+              </div>
+
+              {lmSuccess ? (
+                <div className="lm-success reveal">
+                  <span className="lm-success-icon">✓</span>
+                  <div>
+                    <p className="lm-success-title">Scripts on their way.</p>
+                    <p className="lm-success-body">
+                      Check your inbox — your three scripts are there. Use one today. The full toolkit is waiting
+                      when you're ready.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="lm-form-wrap reveal">
+                  <form
+                    className="lm-form"
+                    name="lead-magnet"
+                    method="POST"
+                    data-netlify="true"
+                    data-netlify-honeypot="bot-field"
+                    onSubmit={handleLmSubmit}
+                  >
+                    <input type="hidden" name="form-name" value="lead-magnet" />
+                    <input name="bot-field" style={{ display: 'none' }} readOnly tabIndex={-1} />
+                    <input
+                      className="lm-input"
+                      type="email"
+                      name="email"
+                      placeholder="Your email address"
+                      value={lmEmail}
+                      onChange={(e) => setLmEmail(e.target.value)}
+                      required
+                      autoComplete="email"
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-teal"
+                      disabled={lmSubmitting}
+                    >
+                      {lmSubmitting ? 'Sending…' : 'Send me the scripts →'}
+                    </button>
+                  </form>
+                  <p className="lm-note">No spam. Unsubscribe anytime. Scripts delivered instantly.</p>
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT — script previews */}
+            <div className="lm-right">
+              <div className="lm-preview reveal-right d1">
+                <p className="lm-preview-tag">Script 8 — Preview</p>
+                <p className="lm-preview-name">Ghosting Recovery Message</p>
+                <p className="lm-preview-excerpt">
+                  "Hi [Name], I owe you an apology for the silence — things became complicated on my end and I handled
+                  this poorly by not being in touch sooner. I'm back and I want to pick up where we left off…"
+                </p>
+              </div>
+              <div className="lm-preview reveal-right d2">
+                <p className="lm-preview-tag">Script 9 — Preview</p>
+                <p className="lm-preview-name">Missed Deadline Restart</p>
+                <p className="lm-preview-excerpt">
+                  "Hi [Name], I missed the deadline for [deliverable] and I want to address that directly. I'm sorry
+                  for the disruption this has caused. Here is where things stand…"
+                </p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* VALUE + CTA */}
+      <section id="value">
+        <div className="value-orb" />
+        <div className="wrap">
+          <div className="value-grid">
+            <div className="reveal-left">
+              <p className="value-eyebrow">Everything Included</p>
+              <div className="val-row">
+                <div className="val-left">
+                  <span className="val-check">✓</span>
+                  <span className="val-name">7 Complete Chapters</span>
+                </div>
+                <span className="val-strike">$297</span>
+              </div>
+              <div className="val-row">
+                <div className="val-left">
+                  <span className="val-check">✓</span>
+                  <span className="val-name">10 Workbook Tools</span>
+                </div>
+                <span className="val-strike">$147</span>
+              </div>
+              <div className="val-row">
+                <div className="val-left">
+                  <span className="val-check">✓</span>
+                  <span className="val-name">10 ADHD Professional Scripts</span>
+                </div>
+                <span className="val-strike">$97</span>
+              </div>
+              <div className="val-row">
+                <div className="val-left">
+                  <span className="val-check">✓</span>
+                  <span className="val-name">D.R.I.V.E. Recovery Framework</span>
+                </div>
+                <span className="val-strike">$197</span>
+              </div>
+              <div className="val-row">
+                <div className="val-left">
+                  <span className="val-check">✓</span>
+                  <span className="val-name">14-Day Dopamine Deficit Reset</span>
+                </div>
+                <span className="val-strike">$97</span>
+              </div>
+              <div className="val-divider" />
+              <div className="val-total">
+                <span className="val-total-lbl">Total value:</span>
+                <span className="val-total-num">$835</span>
+              </div>
+            </div>
+            <div className="reveal-right">
+              <div className="cta-panel">
+                <p className="cta-eyebrow">Your Price Today</p>
+                <p className="cta-price">$47</p>
+                <p className="cta-note-sm">One-time payment · Instant PDF download</p>
+                <div className="cta-btn-wrap">
+                  <a href="https://invictus15.gumroad.com/l/the-dopamine-deficit" target="_blank" rel="noopener noreferrer" className="btn btn-amber-lg" style={{ display: 'inline-flex' }}>
+                    Get Instant Access →
+                  </a>
+                </div>
+                <p className="cta-quote">"For the ADHD professional who is done running on emergency power."</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
+      <footer>
+        <div className="footer-logo">The&nbsp;<em>Dopamine</em>&nbsp;Deficit</div>
+        <p className="footer-disc">
+          For educational purposes only. Does not constitute medical or psychological advice. If you are experiencing
+          mental health difficulties, please seek support from a qualified professional. © The Dopamine Deficit. All
+          rights reserved.
+        </p>
+      </footer>
+
+      {/* FLOATING CTA */}
+      <div id="floating" className={showFloating ? 'show' : ''}>
+        <p className="float-txt">
+          <strong>The Dopamine Deficit</strong>
+          <span className="float-detail"> — 20,000+ words, 10 tools, 10 scripts</span>
+        </p>
+        <a href="https://invictus15.gumroad.com/l/the-dopamine-deficit" target="_blank" rel="noopener noreferrer" className="btn btn-amber">$47 - Get Access →</a>
+      </div>
+    </>
+  );
+}
